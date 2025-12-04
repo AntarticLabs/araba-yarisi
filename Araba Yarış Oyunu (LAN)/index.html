@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏁 KRAL YARIŞ - Online 3D Araba Yarışı</title>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/",
+        "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.esm.min.js"
+      }
+    }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Arial', sans-serif; 
+            background: #0a0a0a; 
+            color: white; 
+            overflow: hidden; 
+            height: 100vh;
+            touch-action: manipulation;
+        }
+        #gameContainer { position: relative; width: 100%; height: 100vh; }
+        canvas { display: block; outline: none; }
+        
+        /* Menü */
+        #menu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 10, 10, 0.98); z-index: 100;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .menu-content {
+            background: linear-gradient(145deg, #1a1a2e, #16213e);
+            padding: 40px; border-radius: 20px; border: 2px solid #00ff88;
+            max-width: 500px; width: 90%; text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 255, 136, 0.2);
+        }
+        h1 { color: #00ff88; font-size: 2.8em; margin-bottom: 10px; text-shadow: 0 0 15px #00ff88; }
+        h2 { color: #00aaff; margin-bottom: 20px; }
+        .room-code {
+            font-size: 2em; font-weight: bold; color: #ffaa00;
+            background: rgba(0,0,0,0.6); padding: 15px 25px; border-radius: 10px;
+            margin: 20px 0; letter-spacing: 3px;
+        }
+        input, button {
+            width: 100%; padding: 15px; margin: 10px 0; border: none; border-radius: 10px;
+            font-size: 1.1em; transition: all 0.3s;
+        }
+        input { 
+            background: rgba(255,255,255,0.1); 
+            color: white; 
+            border: 2px solid #00aaff;
+            font-size: 16px; /* iOS zoom engellemek için */
+        }
+        button {
+            background: linear-gradient(45deg, #00aaff, #00ff88);
+            color: black; font-weight: bold; cursor: pointer;
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,170,255,0.4); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+        
+        /* Lobi */
+        .player-list { width: 100%; margin: 20px 0; max-height: 200px; overflow-y: auto; }
+        .player-item {
+            background: rgba(255,255,255,0.05); padding: 12px; margin: 6px 0;
+            border-radius: 8px; display: flex; align-items: center;
+            border-left: 4px solid #00ff88;
+        }
+        .player-color {
+            width: 20px; height: 20px; border-radius: 50%; margin-right: 12px;
+            box-shadow: 0 0 5px currentColor;
+        }
+        
+        /* Oyun UI */
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .ui-element { position: absolute; pointer-events: auto; }
+        
+        #leaderboard {
+            top: 20px; left: 20px; background: rgba(0,0,0,0.85);
+            padding: 15px; border-radius: 12px; min-width: 280px;
+            border: 1px solid rgba(0,255,136,0.3);
+        }
+        .leaderboard-item {
+            display: flex; justify-content: space-between; padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .leaderboard-item.me { color: #00ff88; font-weight: bold; }
+        .leaderboard-item.finished { color: #ffaa00; }
+        
+        #speedometer {
+            bottom: 140px; right: 20px; text-align: center;
+            background: rgba(0,0,0,0.7); padding: 15px; border-radius: 10px;
+        }
+        #speed { font-size: 2.5em; font-weight: bold; color: #00ff88; }
+        
+        #lapInfo {
+            bottom: 100px; right: 20px; font-size: 1.2em; color: #00aaff;
+            background: rgba(0,0,0,0.7); padding: 10px 15px; border-radius: 8px;
+        }
+        
+        #nitroIndicator {
+            bottom: 20px; right: 20px; display: flex; gap: 10px;
+        }
+        .nitro-charge {
+            width: 45px; height: 70px; border-radius: 5px;
+            transition: all 0.3s; border: 2px solid #00aaff;
+        }
+        .nitro-charge.active { background: linear-gradient(to top, #00ff88, #00aaff); }
+        .nitro-charge.used { background: rgba(255,50,50,0.2); border-color: #ff3232; }
+        
+        #mobileControls {
+            display: none; position: absolute; bottom: 20px; left: 20px;
+            gap: 20px; align-items: flex-end;
+        }
+        .joystick-area {
+            width: 150px; height: 150px; position: relative;
+        }
+        .joystick-base {
+            width: 100%; height: 100%; background: rgba(255,255,255,0.1);
+            border-radius: 50%; position: absolute;
+        }
+        .joystick-handle {
+            width: 70px; height: 70px; background: rgba(0,170,255,0.7);
+            border-radius: 50%; position: absolute; top: 40px; left: 40px;
+            box-shadow: 0 0 15px rgba(0,170,255,0.5);
+        }
+        #nitroButton {
+            width: 90px; height: 90px; background: linear-gradient(45deg, #ff3366, #ff6633);
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 0.9em; font-weight: bold; color: white;
+            box-shadow: 0 5px 15px rgba(255,51,102,0.4);
+        }
+        
+        #countdown {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 8em; font-weight: bold; color: #ffaa00;
+            text-shadow: 0 0 30px #ffaa00; z-index: 20; opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        #chat {
+            position: absolute; bottom: 20px; left: 20px; width: 320px;
+            max-height: 200px; background: rgba(0,0,0,0.85); padding: 12px;
+            border-radius: 10px; border: 1px solid rgba(0,170,255,0.3);
+        }
+        .chat-message { margin: 5px 0; font-size: 0.9em; opacity: 0.9; }
+        .chat-input { 
+            width: 100%; padding: 8px; margin-top: 8px; 
+            background: rgba(255,255,255,0.1); color: white;
+            border: 1px solid rgba(0,170,255,0.5); border-radius: 5px;
+        }
+        
+        #pingDisplay {
+            position: absolute; top: 20px; right: 20px; color: #00ff88;
+            background: rgba(0,0,0,0.7); padding: 8px 12px; border-radius: 8px;
+            font-size: 0.9em;
+        }
+        
+        #roomInfo {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); padding: 10px 20px; border-radius: 8px;
+            font-size: 0.9em; color: #ffaa00; text-align: center;
+            border: 1px solid rgba(255,170,0,0.3);
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .menu-content { padding: 25px; }
+            h1 { font-size: 2em; }
+            #leaderboard { top: 10px; left: 10px; padding: 10px; min-width: 250px; }
+            #speedometer { bottom: 180px; right: 10px; padding: 12px; }
+            #speed { font-size: 2em; }
+            #mobileControls { display: flex; }
+            #chat { width: calc(100% - 40px); left: 20px; }
+        }
+        
+        /* Animasyonlar */
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pulse { animation: pulse 0.5s ease-in-out; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+        ::-webkit-scrollbar-thumb { background: #00ff88; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- Menü -->
+        <div id="menu">
+            <div class="menu-content">
+                <h1>🏁 KRAL YARIŞ</h1>
+                <p style="opacity: 0.8; margin-bottom: 30px;">Online 3D Araba Yarışı</p>
+                
+                <div id="mainMenu">
+                    <h2>ONLINE YARIŞA HOŞGELDİN!</h2>
+                    <input type="text" id="playerName" placeholder="İsminiz (maks. 12 karakter)" maxlength="12" value="Sürücü">
+                    <button onclick="showCreateRoom()">ODA OLUŞTUR</button>
+                    <button onclick="showJoinRoom()">ODAYA KATIL</button>
+                    <div style="margin-top: 30px; font-size: 0.85em; opacity: 0.7; line-height: 1.5;">
+                        <p>🎮 PC: WASD + Space (Nitro)</p>
+                        <p>📱 Mobil: Dokunmatik kontroller</p>
+                        <p>🚀 3 nitro hakkı (spam yok!)</p>
+                        <p>🏆 3 tur • Max 8 kişi • Hile YOK</p>
+                    </div>
+                </div>
+                
+                <div id="createRoom" style="display: none;">
+                    <h2>ODA OLUŞTUR</h2>
+                    <div style="text-align: left; margin-bottom: 15px;">
+                        <div style="color: #00ff88; font-size: 0.9em;">⚠️ İsim girmeden oluşturamazsın!</div>
+                    </div>
+                    <button onclick="createRoom()">OLUŞTUR VE ODAYA GİT</button>
+                    <button onclick="showMainMenu()" style="background: rgba(255,50,50,0.2); color: #ff3232;">GERİ</button>
+                </div>
+                
+                <div id="joinRoom" style="display: none;">
+                    <h2>ODAYA KATIL</h2>
+                    <input type="text" id="roomCodeInput" placeholder="ODA KODU (6 karakter)" maxlength="6" style="text-transform: uppercase">
+                    <button onclick="joinRoom()">KATIL</button>
+                    <button onclick="showMainMenu()" style="background: rgba(255,50,50,0.2); color: #ff3232;">GERİ</button>
+                </div>
+                
+                <div id="lobby" style="display: none;">
+                    <h2>LOBBY</h2>
+                    <div class="room-code" id="roomCodeDisplay"></div>
+                    <div id="roomStatus" style="color: #00ff88; margin-bottom: 10px;">Oyuncu bekleniyor...</div>
+                    <div class="player-list" id="playerList"></div>
+                    <button id="startButton" onclick="startRace()">YARIŞI BAŞLAT</button>
+                    <button onclick="leaveRoom()" style="background: rgba(255,50,50,0.2); color: #ff3232;">ODADAN AYRIL</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Oyun UI -->
+        <div id="ui" style="display: none;">
+            <div id="leaderboard" class="ui-element">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <h3 style="margin: 0;">🏆 LİDERLİK</h3>
+                    <div style="font-size: 0.8em; color: #ffaa00;">Tur 3/3</div>
+                </div>
+                <div id="leaderboardContent"></div>
+            </div>
+            
+            <div id="speedometer" class="ui-element">
+                <div id="speed">0</div>
+                <div style="font-size: 0.8em; opacity: 0.8;">KM/H</div>
+            </div>
+            
+            <div id="lapInfo" class="ui-element">
+                <span id="currentLap">1</span>/3 TUR
+            </div>
+            
+            <div id="nitroIndicator" class="ui-element">
+                <div class="nitro-charge" id="nitro1"></div>
+                <div class="nitro-charge" id="nitro2"></div>
+                <div class="nitro-charge" id="nitro3"></div>
+            </div>
+            
+            <div id="mobileControls" class="ui-element">
+                <div class="joystick-area">
+                    <div class="joystick-base"></div>
+                    <div class="joystick-handle"></div>
+                </div>
+                <div id="nitroButton">🚀<br>NİTRO</div>
+            </div>
+            
+            <div id="countdown"></div>
+            
+            <div id="chat" class="ui-element">
+                <div id="chatMessages"></div>
+                <input type="text" id="chatInput" class="chat-input" placeholder="Mesaj yaz (Enter)" maxlength="100">
+            </div>
+            
+            <div id="pingDisplay">
+                Ping: <span id="pingValue">-</span>ms
+            </div>
+            
+            <div id="roomInfo">
+                Oda: <span id="roomCodeShow">-</span> • <span id="playerCount">1</span>/8
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // GLOBAL DEĞİŞKENLER
+        let socket = null;
+        let roomCode = null;
+        let playerId = null;
+        let playerName = '';
+        let isHost = false;
+        let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        
+        // THREE.JS
+        let scene, camera, renderer, clock;
+        let physicsWorld = null;
+        let vehicles = new Map();
+        let checkpoints = [];
+        let gameStarted = false;
+        
+        // KONTROLLER
+        let input = {
+            forward: false, backward: false,
+            left: false, right: false,
+            brake: false, nitro: false
+        };
+        
+        const keys = {};
+        let joystickActive = false;
+        let joystickHandleX = 0, joystickHandleY = 0;
+        
+        // FİZİK
+        const PHYSICS = {
+            maxSpeed: 90,
+            maxSteer: 0.5,
+            engineForce: 5000,
+            nitroForce: 10000,
+            brakeForce: 100,
+            wheelRadius: 0.3,
+            suspensionStiffness: 30,
+            suspensionRestLength: 0.3,
+            nitroDuration: 2000
+        };
+        
+        // SOCKET BAĞLANTISI - RENDER SERVER
+        const SOCKET_URL = "https://kral-yaris-socket.onrender.com";
+        
+        // DOM ELEMENTLERİ
+        let speedElement, lapElement, nitroElements, leaderboardElement;
+        let countdownElement, chatMessagesElement, chatInputElement;
+        let pingElement, roomCodeElement, playerCountElement;
+        
+        // SAYFA YÜKLENİNCE
+        document.addEventListener('DOMContentLoaded', init);
+        
+        async function init() {
+            initUIElements();
+            setupEventListeners();
+            if (isMobile) setupMobileControls();
+            
+            // URL'den oda kodu kontrolü
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlRoomCode = urlParams.get('room');
+            if (urlRoomCode && urlRoomCode.length === 6) {
+                document.getElementById('roomCodeInput').value = urlRoomCode.toUpperCase();
+                showJoinRoom();
+            }
+        }
+        
+        function initUIElements() {
+            speedElement = document.getElementById('speed');
+            lapElement = document.getElementById('currentLap');
+            nitroElements = [
+                document.getElementById('nitro1'),
+                document.getElementById('nitro2'),
+                document.getElementById('nitro3')
+            ];
+            leaderboardElement = document.getElementById('leaderboardContent');
+            countdownElement = document.getElementById('countdown');
+            chatMessagesElement = document.getElementById('chatMessages');
+            chatInputElement = document.getElementById('chatInput');
+            pingElement = document.getElementById('pingValue');
+            roomCodeElement = document.getElementById('roomCodeShow');
+            playerCountElement = document.getElementById('playerCount');
+        }
+        
+        function setupEventListeners() {
+            // Klavye
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT') return;
+                keys[e.code] = true;
+                updateInput();
+                if (e.code === 'Enter' && gameStarted) {
+                    chatInputElement.focus();
+                }
+            });
+            
+            window.addEventListener('keyup', (e) => {
+                if (e.target.tagName === 'INPUT') return;
+                keys[e.code] = false;
+                updateInput();
+            });
+            
+            // Chat
+            chatInputElement.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && chatInputElement.value.trim()) {
+                    sendChatMessage(chatInputElement.value.trim());
+                    chatInputElement.value = '';
+                    chatInputElement.blur();
+                }
+            });
+            
+            // Ping kontrolü
+            setInterval(() => {
+                if (socket?.connected) {
+                    const start = Date.now();
+                    socket.emit('ping', () => {
+                        const latency = Date.now() - start;
+                        pingElement.textContent = latency;
+                    });
+                }
+            }, 3000);
+            
+            // Pencere boyutu
+            window.addEventListener('resize', () => {
+                if (camera && renderer) {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                }
+            });
+        }
+        
+        function updateInput() {
+            input.forward = keys['KeyW'] || keys['ArrowUp'];
+            input.backward = keys['KeyS'] || keys['ArrowDown'];
+            input.left = keys['KeyA'] || keys['ArrowLeft'];
+            input.right = keys['KeyD'] || keys['ArrowRight'];
+            input.brake = keys['Space'];
+            input.nitro = keys['Space'] && !input.brake;
+            
+            if (socket?.connected && gameStarted) {
+                socket.emit('player-input', input);
+            }
+        }
+        
+        // MENÜ FONKSİYONLARI
+        function showCreateRoom() {
+            playerName = document.getElementById('playerName').value.trim() || 'Sürücü';
+            if (!playerName) {
+                alert('Lütfen bir isim girin!');
+                return;
+            }
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('createRoom').style.display = 'block';
+        }
+        
+        function showJoinRoom() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('joinRoom').style.display = 'block';
+            document.getElementById('roomCodeInput').focus();
+        }
+        
+        function showMainMenu() {
+            document.getElementById('createRoom').style.display = 'none';
+            document.getElementById('joinRoom').style.display = 'none';
+            document.getElementById('lobby').style.display = 'none';
+            document.getElementById('mainMenu').style.display = 'block';
+        }
+        
+        function createRoom() {
+            connectSocket();
+            socket.emit('create-room', playerName);
+        }
+        
+        function joinRoom() {
+            playerName = document.getElementById('playerName').value.trim() || 'Sürücü';
+            const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+            
+            if (!playerName) {
+                alert('Lütfen isim girin!');
+                return;
+            }
+            if (code.length !== 6) {
+                alert('Oda kodu 6 karakter olmalı!');
+                return;
+            }
+            
+            connectSocket();
+            socket.emit('join-room', code, playerName);
+        }
+        
+        function connectSocket() {
+            if (socket?.connected) socket.disconnect();
+            
+            socket = io(SOCKET_URL, {
+                reconnection: true,
+                reconnectionAttempts: 10,
+                reconnectionDelay: 1000,
+                timeout: 20000,
+                transports: ['websocket', 'polling']
+            });
+            
+            setupSocketListeners();
+        }
+        
+        function setupSocketListeners() {
+            socket.on('connect', () => {
+                console.log('✅ Socket bağlandı:', socket.id);
+            });
+            
+            socket.on('connect_error', (err) => {
+                console.error('❌ Bağlantı hatası:', err.message);
+                alert('Sunucuya bağlanılamadı! Lütfen tekrar dene.');
+            });
+            
+            socket.on('room-created', (data) => {
+                roomCode = data.roomCode;
+                playerId = data.playerId;
+                isHost = data.isHost;
+                showLobby();
+                updatePlayerList([{
+                    id: playerId,
+                    name: playerName,
+                    carIndex: data.carIndex,
+                    color: data.color
+                }]);
+                roomCodeElement.textContent = roomCode;
+                updatePlayerCount(1);
+            });
+            
+            socket.on('joined-room', (data) => {
+                roomCode = data.roomCode;
+                playerId = data.playerId;
+                isHost = data.isHost;
+                PHYSICS = data.physics;
+                showLobby();
+                updatePlayerList(data.players);
+                roomCodeElement.textContent = roomCode;
+                updatePlayerCount(data.players.length);
+            });
+            
+            socket.on('error', (message) => {
+                alert(`Hata: ${message}`);
+            });
+            
+            socket.on('player-joined', (players) => {
+                updatePlayerList(players);
+                updatePlayerCount(players.length);
+                showMessage(`${players[players.length-1].name} odaya katıldı!`);
+            });
+            
+            socket.on('room-update', (data) => {
+                updatePlayerCount(data.playerCount);
+            });
+            
+            socket.on('player-left', (data) => {
+                updatePlayerList(data.players);
+                updatePlayerCount(data.players.length);
+                if (data.newHost === playerId) {
+                    isHost = true;
+                    showMessage('Artık odanın sahibi sensin!');
+                }
+                showMessage(`${data.playerName} ayrıldı`);
+                removeOtherPlayer(data.playerId);
+            });
+            
+            socket.on('race-starting', () => {
+                document.getElementById('menu').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('menu').style.display = 'none';
+                    document.getElementById('ui').style.display = 'block';
+                    initGame();
+                }, 500);
+            });
+            
+            socket.on('countdown', (number) => {
+                showCountdown(number);
+                if (number === 'GO!') {
+                    setTimeout(() => gameStarted = true, 1000);
+                }
+            });
+            
+            socket.on('race-started', () => {
+                showMessage('YARIŞ BAŞLADI!');
+            });
+            
+            socket.on('player-update', (data) => {
+                updateOtherPlayer(data);
+            });
+            
+            socket.on('nitro-used', (data) => {
+                if (data.playerId === playerId) {
+                    updateNitroUI(data.nitroCount);
+                }
+                if (data.playerId !== playerId) {
+                    showMessage(`${data.playerName} nitro kullandı!`);
+                }
+            });
+            
+            socket.on('player-finished', (data) => {
+                showMessage(`🏁 ${data.playerName} ${data.position}. oldu! (${(data.time/1000).toFixed(2)}s)`);
+            });
+            
+            socket.on('leaderboard-update', (players) => {
+                updateLeaderboard(players);
+            });
+            
+            socket.on('chat-message', (data) => {
+                addChatMessage(data.playerName, data.message);
+            });
+            
+            socket.on('cheat-warning', (message) => {
+                showMessage(`⚠️ ${message}`);
+            });
+        }
+        
+        function showLobby() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('createRoom').style.display = 'none';
+            document.getElementById('joinRoom').style.display = 'none';
+            document.getElementById('lobby').style.display = 'block';
+            document.getElementById('roomCodeDisplay').textContent = roomCode;
+            document.getElementById('startButton').disabled = false;
+            document.getElementById('startButton').style.display = 'block';
+        }
+        
+        function updatePlayerList(players) {
+            const playerList = document.getElementById('playerList');
+            playerList.innerHTML = '';
+            
+            players.forEach(player => {
+                const div = document.createElement('div');
+                div.className = 'player-item';
+                const isMe = player.id === playerId;
+                div.innerHTML = `
+                    <div class="player-color" style="background: #${player.color.toString(16).padStart(6,'0')}"></div>
+                    <div style="flex: 1;">${player.name} ${isMe ? '<span style="color:#00ff88;">(Siz)</span>' : ''}</div>
+                    ${player.id === socket?.id ? '<span style="color:#ffaa00; font-size:0.8em;">⭐</span>' : ''}
+                `;
+                playerList.appendChild(div);
+            });
+            
+            const startButton = document.getElementById('startButton');
+            if (players.length >= 1) {
+                startButton.textContent = 'YARIŞI BAŞLAT';
+                startButton.disabled = false;
+            }
+        }
+        
+        function updatePlayerCount(count) {
+            playerCountElement.textContent = count;
+            document.getElementById('roomStatus').textContent = 
+                count === 1 ? 'Oyuncu bekleniyor...' : `${count} oyuncu hazır`;
+        }
+        
+        function startRace() {
+            if (socket) {
+                socket.emit('start-race');
+                document.getElementById('startButton').disabled = true;
+            }
+        }
+        
+        function leaveRoom() {
+            if (socket) socket.disconnect();
+            resetGame();
+            showMainMenu();
+        }
+        
+        function sendChatMessage(message) {
+            if (socket && message.trim()) {
+                socket.emit('chat-message', message.trim());
+            }
+        }
+        
+        function addChatMessage(player, message) {
+            const div = document.createElement('div');
+            div.className = 'chat-message';
+            div.innerHTML = `<strong>${player}:</strong> ${message}`;
+            chatMessagesElement.appendChild(div);
+            chatMessagesElement.scrollTop = chatMessagesElement.scrollHeight;
+        }
+        
+        function showMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'chat-message';
+            div.style.color = '#00ff88';
+            div.innerHTML = `📢 ${text}`;
+            chatMessagesElement.appendChild(div);
+            chatMessagesElement.scrollTop = chatMessagesElement.scrollHeight;
+            
+            setTimeout(() => div.remove(), 5000);
+        }
+        
+        function showCountdown(number) {
+            countdownElement.textContent = number;
+            countdownElement.style.opacity = '1';
+            countdownElement.classList.add('pulse');
+            
+            setTimeout(() => {
+                countdownElement.style.opacity = '0';
+                countdownElement.classList.remove('pulse');
+            }, 900);
+        }
+        
+        // OYUN FONKSİYONLARI
+        async function initGame() {
+            await initThreeJS();
+            initPhysics();
+            loadTrack();
+            createPlayerCar(0, 0xff0000); // Kırmızı araba
+            setupCamera();
+            setupLights();
+            setupSkybox();
+            animate();
+        }
+        
+        async function initThreeJS() {
+            const { Scene, PerspectiveCamera, WebGLRenderer, Color, Clock } = await import('three');
+            
+            scene = new Scene();
+            scene.background = new Color(0x87ceeb);
+            
+            camera = new PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 10);
+            
+            renderer = new WebGLRenderer({ 
+                canvas: document.getElementById('gameCanvas'),
+                antialias: true,
+                powerPreference: "high-performance"
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = 3; // PCFSoftShadowMap
+            
+            clock = new Clock();
+        }
+        
+        async function initPhysics() {
+            const { World, Vec3, Plane, Body, SAPBroadphase } = await import('cannon-es');
+            
+            physicsWorld = new World();
+            physicsWorld.gravity = new Vec3(0, -9.82, 0);
+            physicsWorld.broadphase = new SAPBroadphase(physicsWorld);
+            physicsWorld.solver.iterations = 15;
+            physicsWorld.allowSleep = false;
+            
+            const groundShape = new Plane();
+            const groundBody = new Body({ mass: 0 });
+            groundBody.addShape(groundShape);
+            groundBody.quaternion.setFromAxisAngle(new Vec3(1, 0, 0), -Math.PI / 2);
+            physicsWorld.addBody(groundBody);
+        }
+        
+        async function loadTrack() {
+            try {
+                const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+                const loader = new GLTFLoader();
+                
+                loader.load('assets/track/track.glb', (gltf) => {
+                    const track = gltf.scene;
+                    track.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+                        }
+                    });
+                    scene.add(track);
+                    createCheckpoints();
+                }, undefined, (error) => {
+                    console.warn('Pist yüklenemedi, fallback pist oluşturuluyor...', error);
+                    createFallbackTrack();
+                });
+            } catch (error) {
+                createFallbackTrack();
+            }
+        }
+        
+        function createFallbackTrack() {
+            const { TorusGeometry, MeshStandardMaterial, Mesh, CylinderGeometry, MeshBasicMaterial } = THREE;
+            
+            // Dairesel pist
+            const trackGeometry = new TorusGeometry(25, 5, 16, 100);
+            const trackMaterial = new MeshStandardMaterial({ 
+                color: 0x333333,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const track = new Mesh(trackGeometry, trackMaterial);
+            track.rotation.x = Math.PI / 2;
+            track.receiveShadow = true;
+            track.castShadow = true;
+            scene.add(track);
+            
+            // Checkpoint'ler
+            const checkpointCount = 8;
+            for (let i = 0; i < checkpointCount; i++) {
+                const angle = (i / checkpointCount) * Math.PI * 2;
+                const x = Math.cos(angle) * 25;
+                const z = Math.sin(angle) * 25;
+                checkpoints.push({ x, z, radius: 4 });
+                
+                const geometry = new CylinderGeometry(4, 4, 0.5, 16);
+                const material = new MeshBasicMaterial({ 
+                    color: 0xffaa00,
+                    transparent: true,
+                    opacity: 0.2,
+                    side: 2
+                });
+                const checkpoint = new Mesh(geometry, material);
+                checkpoint.position.set(x, 0.1, z);
+                scene.add(checkpoint);
+            }
+        }
+        
+        function createCheckpoints() {
+            // Pist checkpoint'leri (basit dairesel)
+            const checkpointCount = 8;
+            for (let i = 0; i < checkpointCount; i++) {
+                const angle = (i / checkpointCount) * Math.PI * 2;
+                const x = Math.cos(angle) * 30;
+                const z = Math.sin(angle) * 30;
+                checkpoints.push({ x, z, radius: 5 });
+            }
+        }
+        
+        async function createPlayerCar(carIndex, color) {
+            try {
+                const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+                const loader = new GLTFLoader();
+                const carFile = `assets/cars/car${(carIndex % 4) + 1}.glb`;
+                
+                loader.load(carFile, (gltf) => {
+                    const carModel = gltf.scene;
+                    carModel.scale.set(0.8, 0.8, 0.8);
+                    carModel.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                        }
+                    });
+                    
+                    createPhysicsCar(carModel, color);
+                }, undefined, () => {
+                    createFallbackCar(color);
+                });
+            } catch (error) {
+                createFallbackCar(color);
+            }
+        }
+        
+        async function createPhysicsCar(carModel, color) {
+            const { Box, Vec3, Body, RaycastVehicle } = await import('cannon-es');
+            const { Mesh, BoxGeometry, MeshStandardMaterial, CylinderGeometry } = THREE;
+            
+            // Fizik gövdesi
+            const chassisShape = new Box(new Vec3(1, 0.5, 2));
+            const chassisBody = new Body({ mass: 800 });
+            chassisBody.addShape(chassisShape);
+            chassisBody.position.set(0, 1, 0);
+            chassisBody.angularDamping = 0.5;
+            chassisBody.linearDamping = 0.01;
+            physicsWorld.addBody(chassisBody);
+            
+            // Araç
+            const vehicle = new RaycastVehicle({
+                chassisBody: chassisBody,
+                indexRightAxis: 0,
+                indexUpAxis: 1,
+                indexForwardAxis: 2
+            });
+            
+            const wheelOptions = {
+                radius: PHYSICS.wheelRadius,
+                directionLocal: new Vec3(0, -1, 0),
+                suspensionStiffness: PHYSICS.suspensionStiffness,
+                suspensionRestLength: PHYSICS.suspensionRestLength,
+                frictionSlip: PHYSICS.frictionSlip,
+                rollInfluence: PHYSICS.rollInfluence,
+                maxSuspensionForce: 10000,
+                maxSuspensionTravel: 0.3
+            };
+            
+            // Tekerlekler
+            vehicle.addWheel({ ...wheelOptions, chassisConnectionPointLocal: new Vec3(-1, 0, 1.5) });
+            vehicle.addWheel({ ...wheelOptions, chassisConnectionPointLocal: new Vec3(1, 0, 1.5) });
+            vehicle.addWheel({ ...wheelOptions, chassisConnectionPointLocal: new Vec3(-1, 0, -1.5), isFrontWheel: false });
+            vehicle.addWheel({ ...wheelOptions, chassisConnectionPointLocal: new Vec3(1, 0, -1.5), isFrontWheel: false });
+            
+            vehicle.addToWorld(physicsWorld);
+            
+            // Araba görseli
+            const carObject = new THREE.Object3D();
+            carObject.add(carModel);
+            scene.add(carObject);
+            
+            // Tekerlek görselleri
+            const wheelMeshes = [];
+            const wheelGeometry = new CylinderGeometry(
+                PHYSICS.wheelRadius,
+                PHYSICS.wheelRadius,
+                0.3,
+                16
+            );
+            const wheelMaterial = new MeshStandardMaterial({ 
+                color: 0x222222,
+                roughness: 0.8
+            });
+            
+            for (let i = 0; i < 4; i++) {
+                const wheelMesh = new Mesh(wheelGeometry, wheelMaterial);
+                wheelMesh.castShadow = true;
+                scene.add(wheelMesh);
+                wheelMeshes.push(wheelMesh);
+            }
+            
+            vehicles.set(playerId, {
+                model: carObject,
+                vehicle: vehicle,
+                chassisBody: chassisBody,
+                wheelMeshes: wheelMeshes,
+                color: color,
+                isLocal: true,
+                lap: 0,
+                progress: 0,
+                lastCheckpoint: -1,
+                speed: 0,
+                nitroCount: 3,
+                isNitroActive: false,
+                nitroEndTime: 0
+            });
+            
+            updateNitroUI(3);
+        }
+        
+        function createFallbackCar(color) {
+            const { BoxGeometry, MeshStandardMaterial, Mesh, CylinderGeometry } = THREE;
+            
+            const chassisGeometry = new BoxGeometry(2, 0.8, 4);
+            const chassisMaterial = new MeshStandardMaterial({ 
+                color: color,
+                roughness: 0.7,
+                metalness: 0.3
+            });
+            const carModel = new Mesh(chassisGeometry, chassisMaterial);
+            carModel.castShadow = true;
+            scene.add(carModel);
+            
+            // Basit fizik (şimdilik sadece görsel)
+            const dummyObject = new THREE.Object3D();
+            dummyObject.add(carModel);
+            
+            vehicles.set(playerId, {
+                model: dummyObject,
+                chassisBody: null,
+                isLocal: true,
+                lap: 0,
+                progress: 0,
+                speed: 0,
+                nitroCount: 3,
+                isNitroActive: false,
+                position: [0, 0.5, 0],
+                rotation: [0, 0, 0, 1]
+            });
+            
+            updateNitroUI(3);
+        }
+        
+        function createOtherPlayerCar(playerData) {
+            const { BoxGeometry, MeshStandardMaterial, Mesh } = THREE;
+            
+            const chassisGeometry = new BoxGeometry(2, 0.8, 4);
+            const chassisMaterial = new MeshStandardMaterial({ 
+                color: playerData.color,
+                roughness: 0.7,
+                metalness: 0.3
+            });
+            const carModel = new Mesh(chassisGeometry, chassisMaterial);
+            carModel.castShadow = true;
+            scene.add(carModel);
+            
+            vehicles.set(playerData.id, {
+                model: carModel,
+                isLocal: false,
+                lap: playerData.lap || 0,
+                progress: playerData.progress || 0,
+                nitroCount: playerData.nitroCount || 3,
+                isNitroActive: playerData.isNitroActive || false,
+                position: playerData.position || [0, 0.5, 0],
+                rotation: playerData.rotation || [0, 0, 0, 1]
+            });
+        }
+        
+        function updateOtherPlayer(data) {
+            const vehicle = vehicles.get(data.playerId);
+            if (vehicle && !vehicle.isLocal) {
+                vehicle.lap = data.lap || 0;
+                vehicle.progress = data.progress || 0;
+                vehicle.nitroCount = data.nitroCount || 3;
+                vehicle.isNitroActive = data.isNitroActive || false;
+                
+                if (vehicle.model && data.position) {
+                    vehicle.model.position.set(data.position[0], data.position[1], data.position[2]);
+                    if (data.rotation) {
+                        vehicle.model.quaternion.set(data.rotation[0], data.rotation[1], data.rotation[2], data.rotation[3]);
+                    }
+                }
+            }
+        }
+        
+        function removeOtherPlayer(playerId) {
+            const vehicle = vehicles.get(playerId);
+            if (vehicle && !vehicle.isLocal) {
+                scene.remove(vehicle.model);
+                vehicles.delete(playerId);
+            }
+        }
+        
+        function setupCamera() {
+            // Üçüncü şahıs kamerası (animasyonlu olacak)
+        }
+        
+        function setupLights() {
+            const { AmbientLight, DirectionalLight, HemisphereLight } = THREE;
+            
+            const ambientLight = new AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            const hemisphereLight = new HemisphereLight(0x87ceeb, 0x333333, 0.8);
+            scene.add(hemisphereLight);
+            
+            const directionalLight = new DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 100, 50);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 0.5;
+            directionalLight.shadow.camera.far = 500;
+            directionalLight.shadow.camera.left = -100;
+            directionalLight.shadow.camera.right = 100;
+            directionalLight.shadow.camera.top = 100;
+            directionalLight.shadow.camera.bottom = -100;
+            scene.add(directionalLight);
+        }
+        
+        function setupSkybox() {
+            const { BoxGeometry, MeshBasicMaterial, Mesh, BackSide } = THREE;
+            
+            const skyGeometry = new BoxGeometry(1000, 1000, 1000);
+            const skyMaterial = new MeshBasicMaterial({
+                color: 0x87ceeb,
+                side: BackSide
+            });
+            const skybox = new Mesh(skyGeometry, skyMaterial);
+            scene.add(skybox);
+        }
+        
+        function updateNitroUI(count) {
+            nitroElements.forEach((element, index) => {
+                element.classList.remove('active', 'used');
+                if (index < count) {
+                    element.classList.add('active');
+                } else {
+                    element.classList.add('used');
+                }
+            });
+        }
+        
+        function updateLeaderboard(players) {
+            if (!leaderboardElement) return;
+            
+            leaderboardElement.innerHTML = '';
+            players.slice(0, 8).forEach((player, index) => {
+                const div = document.createElement('div');
+                div.className = `leaderboard-item ${player.id === playerId ? 'me' : ''} ${player.finished ? 'finished' : ''}`;
+                
+                let position = index + 1;
+                let timeText = '';
+                if (player.finished) {
+                    timeText = ` - ${(player.finishedTime / 1000).toFixed(2)}s`;
+                }
+                
+                div.innerHTML = `
+                    <span>${position}. ${player.name} ${player.id === playerId ? '(Siz)' : ''}</span>
+                    <span>Tur ${Math.min(player.lap + 1, 3)}/3${timeText}</span>
+                `;
+                leaderboardElement.appendChild(div);
+            });
+        }
+        
+        function setupMobileControls() {
+            const joystickArea = document.querySelector('.joystick-area');
+            const joystickHandle = document.querySelector('.joystick-handle');
+            const nitroButton = document.getElementById('nitroButton');
+            
+            if (!joystickArea || !joystickHandle) return;
+            
+            let joystickBaseX = 0, joystickBaseY = 0;
+            
+            joystickArea.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                joystickActive = true;
+                const rect = joystickArea.getBoundingClientRect();
+                joystickBaseX = rect.left + rect.width / 2;
+                joystickBaseY = rect.top + rect.height / 2;
+                updateJoystick(e.touches[0]);
+            }, { passive: false });
+            
+            document.addEventListener('touchmove', (e) => {
+                if (joystickActive) {
+                    e.preventDefault();
+                    updateJoystick(e.touches[0]);
+                }
+            }, { passive: false });
+            
+            document.addEventListener('touchend', (e) => {
+                if (joystickActive) {
+                    joystickActive = false;
+                    joystickHandle.style.transform = 'translate(0, 0)';
+                    input.forward = input.backward = input.left = input.right = false;
+                    updateInput();
+                }
+            });
+            
+            function updateJoystick(touch) {
+                const dx = touch.clientX - joystickBaseX;
+                const dy = touch.clientY - joystickBaseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const maxDistance = 50;
+                
+                if (distance > maxDistance) {
+                    const angle = Math.atan2(dy, dx);
+                    joystickHandleX = Math.cos(angle) * maxDistance;
+                    joystickHandleY = Math.sin(angle) * maxDistance;
+                } else {
+                    joystickHandleX = dx;
+                    joystickHandleY = dy;
+                }
+                
+                joystickHandle.style.transform = `translate(${joystickHandleX}px, ${joystickHandleY}px)`;
+                
+                input.forward = joystickHandleY < -15;
+                input.backward = joystickHandleY > 15;
+                input.left = joystickHandleX < -15;
+                input.right = joystickHandleX > 15;
+                
+                updateInput();
+            }
+            
+            nitroButton.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                input.nitro = true;
+                updateInput();
+                nitroButton.style.transform = 'scale(0.95)';
+            });
+            
+            nitroButton.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                input.nitro = false;
+                updateInput();
+                nitroButton.style.transform = 'scale(1)';
+            });
+        }
+        
+        // ANİMASYON DÖNGÜSÜ
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const deltaTime = clock.getDelta();
+            
+            if (physicsWorld) {
+                physicsWorld.step(1/60, deltaTime, 3);
+            }
+            
+            updateLocalPlayer(deltaTime);
+            updateOtherPlayers();
+            updateCamera();
+            
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
+        }
+        
+        function updateLocalPlayer(deltaTime) {
+            const vehicle = vehicles.get(playerId);
+            if (!vehicle || !vehicle.isLocal || !vehicle.chassisBody) return;
+            
+            const chassisBody = vehicle.chassisBody;
+            
+            // Motor kontrolü
+            if (vehicle.vehicle) {
+                let engineForce = 0;
+                let brakeForce = 0;
+                
+                if (input.forward) {
+                    engineForce = PHYSICS.engineForce;
+                    if (vehicle.isNitroActive) {
+                        engineForce += PHYSICS.nitroForce;
+                    }
+                } else if (input.backward) {
+                    engineForce = -PHYSICS.engineForce / 2;
+                }
+                
+                if (input.brake) {
+                    brakeForce = PHYSICS.brakeForce;
+                }
+                
+                let steering = 0;
+                if (input.left) steering = PHYSICS.maxSteer;
+                if (input.right) steering = -PHYSICS.maxSteer;
+                
+                vehicle.vehicle.setBrake(brakeForce, 2);
+                vehicle.vehicle.setBrake(brakeForce, 3);
+                vehicle.vehicle.applyEngineForce(engineForce, 2);
+                vehicle.vehicle.applyEngineForce(engineForce, 3);
+                vehicle.vehicle.setSteeringValue(steering, 0);
+                vehicle.vehicle.setSteeringValue(steering, 1);
+                
+                // Tekerlekleri güncelle
+                for (let i = 0; i < vehicle.wheelMeshes.length; i++) {
+                    vehicle.vehicle.updateWheelTransform(i);
+                    const transform = vehicle.vehicle.wheelInfos[i].worldTransform;
+                    vehicle.wheelMeshes[i].position.copy(transform.position);
+                    vehicle.wheelMeshes[i].quaternion.copy(transform.quaternion);
+                }
+            }
+            
+            // Modeli güncelle
+            if (vehicle.model) {
+                vehicle.model.position.copy(chassisBody.position);
+                vehicle.model.quaternion.copy(chassisBody.quaternion);
+            }
+            
+            // Hız hesapla
+            const velocity = chassisBody.velocity;
+            const speed = Math.sqrt(velocity.x**2 + velocity.z**2) * 3.6;
+            vehicle.speed = speed;
+            speedElement.textContent = Math.floor(speed);
+            
+            // Lap hesapla
+            lapElement.textContent = Math.min(vehicle.lap + 1, 3);
+            
+            // Checkpoint kontrolü
+            checkCheckpoints(chassisBody.position, vehicle);
+            
+            // Progress hesapla
+            const totalCheckpoints = checkpoints.length;
+            const currentProgress = (vehicle.lastCheckpoint + 1) / totalCheckpoints;
+            vehicle.progress = vehicle.lap + currentProgress;
+            
+            // Nitro süresi
+            if (vehicle.isNitroActive && Date.now() > vehicle.nitroEndTime) {
+                vehicle.isNitroActive = false;
+            }
+            
+            // Sunucuya gönder
+            if (socket && gameStarted) {
+                socket.emit('update-position', {
+                    position: [chassisBody.position.x, chassisBody.position.y, chassisBody.position.z],
+                    rotation: [chassisBody.quaternion.x, chassisBody.quaternion.y, 
+                              chassisBody.quaternion.z, chassisBody.quaternion.w],
+                    velocity: [velocity.x, velocity.y, velocity.z],
+                    lap: vehicle.lap,
+                    progress: vehicle.progress,
+                    checkpoint: vehicle.lastCheckpoint
+                });
+            }
+        }
+        
+        function checkCheckpoints(position, vehicle) {
+            for (let i = 0; i < checkpoints.length; i++) {
+                const cp = checkpoints[i];
+                const dx = position.x - cp.x;
+                const dz = position.z - cp.z;
+                const distance = Math.sqrt(dx * dx + dz * dz);
+                
+                if (distance < cp.radius) {
+                    const expected = (vehicle.lastCheckpoint + 1) % checkpoints.length;
+                    if (i === expected) {
+                        vehicle.lastCheckpoint = i;
+                        
+                        // Başlangıç çizgisi (checkpoint 0)
+                        if (i === 0 && vehicle.lastCheckpoint === checkpoints.length - 1) {
+                            vehicle.lap++;
+                            if (vehicle.lap >= 3) {
+                                // Yarış bitti
+                                showMessage('🎉 YARIŞI TAMAMLADIN!');
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        
+        function updateOtherPlayers() {
+            for (const [id, vehicle] of vehicles.entries()) {
+                if (!vehicle.isLocal && vehicle.model) {
+                    vehicle.model.position.set(
+                        vehicle.position[0] || 0,
+                        vehicle.position[1] || 0.5,
+                        vehicle.position[2] || 0
+                    );
+                    vehicle.model.quaternion.set(
+                        vehicle.rotation[0] || 0,
+                        vehicle.rotation[1] || 0,
+                        vehicle.rotation[2] || 0,
+                        vehicle.rotation[3] || 1
+                    );
+                }
+            }
+        }
+        
+        function updateCamera() {
+            const vehicle = vehicles.get(playerId);
+            if (!vehicle || !vehicle.chassisBody || !camera) return;
+            
+            const chassisBody = vehicle.chassisBody;
+            const carPosition = chassisBody.position;
+            
+            // Yumuşak kamera takibi
+            const targetPosition = {
+                x: carPosition.x - Math.sin(chassisBody.quaternion.y) * 10,
+                y: carPosition.y + 5,
+                z: carPosition.z - Math.cos(chassisBody.quaternion.y) * 10
+            };
+            
+            const smoothFactor = 0.1;
+            camera.position.x += (targetPosition.x - camera.position.x) * smoothFactor;
+            camera.position.y += (targetPosition.y - camera.position.y) * smoothFactor;
+            camera.position.z += (targetPosition.z - camera.position.z) * smoothFactor;
+            
+            camera.lookAt(carPosition.x, carPosition.y + 1, carPosition.z);
+        }
+        
+        function resetGame() {
+            gameStarted = false;
+            
+            if (renderer) {
+                renderer.dispose();
+                const canvas = document.getElementById('gameCanvas');
+                if (canvas) canvas.width = canvas.height = 0;
+            }
+            
+            vehicles.clear();
+            checkpoints = [];
+            
+            // Three.js temizleme
+            if (scene) {
+                while(scene.children.length > 0) {
+                    scene.remove(scene.children[0]);
+                }
+            }
+        }
+        
+        // HATA YAKALAMA
+        window.addEventListener('error', (e) => {
+            console.error('Oyun hatası:', e.error);
+            showMessage(`Hata: ${e.message}`);
+        });
+        
+        // OFFLINE UYARISI
+        window.addEventListener('offline', () => {
+            showMessage('⚠️ İnternet bağlantısı kesildi!');
+        });
+        
+        window.addEventListener('online', () => {
+            showMessage('✅ İnternet bağlantısı geri geldi!');
+        });
+    </script>
+</body>
+</html>
